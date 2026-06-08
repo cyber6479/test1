@@ -218,26 +218,71 @@ with tab_profiles:
         )
 
         if selected_radar_disp:
-            radar_chart_data = []
-            for disp in selected_radar_disp:
-                radar_chart_data.append(user_data[disp])
+            # СНАЧАЛА создаем списки на основе выбора пользователя:
+            categories = list(selected_radar_disp)
+            values = [user_data[disp] for disp in categories]
+
+            categories_closed = categories + [categories[0]]
+            values_closed = values + [values[0]]
 
             fig = go.Figure()
 
             fig.add_trace(go.Scatterpolar(
-                r=radar_chart_data,
-                theta=selected_radar_disp,
+                r=values_closed,
+                theta=categories_closed,
                 fill='toself',
-                name='MMR Игрока'
+                fillcolor='rgba(255, 40, 40, 0.4)',
+                line=dict(color='rgba(255, 40, 40, 0.8)', width=2),
+                hoverinfo='skip'
             ))
+
+            # --- ТРЮК БЕЗ УСТАНОВКИ БИБЛИОТЕК ---
+            # Мы внедряем JS-скрипт, который на лету меняет цвет текста в SVG-графике Plotly.
+            # На темной теме он красит текст в белый, на светлой — в черный.
+            st.components.v1.html(
+                """
+                <script>
+                const updateLabels = () => {
+                    const isDark = window.parent.document.body.getAttribute('data-theme') === 'dark' 
+                                || window.parent.matchMedia('(prefers-color-scheme: dark)').matches;
+
+                    window.parent.document.querySelectorAll('.js-plotly-plot .xtick text').forEach(el => {
+                        el.style.fill = isDark ? '#ffffff' : '#000000';
+                    });
+                };
+                // Запускаем проверку сразу и следим за изменениями на странице
+                setTimeout(updateLabels, 300);
+                new MutationObserver(updateLabels).observe(window.parent.document.body, {attributes: true});
+                </script>
+                """,
+                height=0,  # Скрипт не занимает места на экране
+            )
 
             fig.update_layout(
                 polar=dict(
-                    radialaxis=dict(visible=True, range=[0, 6000])
+                    radialaxis=dict(
+                        visible=True,
+                        range=[0, 7500],
+                        showticklabels=False,
+                        ticks="",
+                        gridcolor='rgba(150, 150, 150, 0.4)',
+                        showline=False,
+                    ),
+                    angularaxis=dict(
+                        gridcolor='rgba(150, 150, 150, 0.4)',
+                        showline=False,
+                        tickfont=dict(
+                            size=14,
+                            # Ставим начальный цвет, скрипт выше его мгновенно скорректирует
+                            color='rgba(150,150,150,1)'
+                        )
+                    ),
+                    bgcolor='rgba(0,0,0,0)'
                 ),
+                paper_bgcolor='rgba(0,0,0,0)',
+                plot_bgcolor='rgba(0,0,0,0)',
+                margin=dict(l=60, r=60, t=40, b=40),
                 showlegend=False
             )
 
             st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.info("Выберите хотя бы одну дисциплину для построения графика.")
