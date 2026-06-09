@@ -54,74 +54,133 @@ ratings, history = load_data()
 st.set_page_config(page_title="Десятиборье MMR", layout="wide")
 st.title("🏆 Система учета и рейтинга Десятиборья")
 
+# Инициализация состояния отображения таблицы лидеров (по умолчанию топ-5 короткая)
+if "view_state" not in st.session_state:
+    st.session_state.view_state = "top_5"
+
 # Создаем три верхние вкладки
 tab_leaderboard, tab_matches, tab_profiles = st.tabs(["📊 Общая таблица", "📝 Внести матч", "👤 Профили и Админка"])
 
+# --- ПОДГОТОВКА ДАННЫХ И СРЕДНЕГО РЕЙТИНГА ---
+df_ratings = pd.DataFrame(ratings).T
+
+discipline_cols = list(DISCIPLINES.keys())
+count_disciplines = len(discipline_cols)
+
+# Считаем строго по формуле: (Сумма рейтинга по всем дисциплинам) / (Количество дисциплин)
+df_ratings["Средний MMR"] = df_ratings[discipline_cols].sum(axis=1) / count_disciplines
+df_display = df_ratings.round().astype(int)
+
+# Возвращаем имена игроков из индекса в колонку "Игрок"
+df_display = df_display.reset_index().rename(columns={"index": "Игрок"})
+
 # --- ВКЛАДКА 1: ОБЩАЯ ТАБЛИЦА ЛИДЕРОВ И СТАТИСТИКА МАТЧЕЙ ---
 with tab_leaderboard:
-    st.subheader("Рейтинги сил игроков по всем видам спорта")
-    df_ratings = pd.DataFrame(ratings).T.round()
-    st.dataframe(df_ratings, use_container_width=True)
+    # СОСТОЯНИЕ 1: ОТОБРАЖЕНИЕ ТОП-5 ИГРОКОВ (Компактный вид)
+    if st.session_state.view_state == "top_5":
+        st.subheader("⭐ ТОП-5 игроков")
 
-    if history:
-        st.divider()
-        st.subheader("📜 Последние события")
-        for log in reversed(history[-10:]):
-            st.write(log)
+        # Сортируем и берем строго первые 5 строк
+        top_5_df = df_display.sort_values(by="Средний MMR", ascending=False).head(5)
+        top_5_df = top_5_df[["Игрок", "Средний MMR"]]
 
-        st.divider()
-        # --- БЛОК СТАТИСТИКИ С СОСТАВАМИ НА ОСНОВЕ ТЕКСТОВЫХ ЛОГОВ ---
-        st.subheader("🔍 Детальная статистика по дисциплинам")
+        # Создаем аккуратную таблицу на кнопках вместо st.dataframe
 
-        stat_discipline = st.selectbox(
-            "Выберите дисциплину для просмотра сыгранных матчей и составов:",
-            list(DISCIPLINES.keys()),
-            key="stat_disp_select"
-        )
+        for idx, row in enumerate(top_5_df.itertuples(), 1):
+            # Делаем кнопку в виде строки. При нажатии меняем табы и рераним
+            if st.button(f"🏆 {idx} |  {row.Игрок}  |  {row._2} MMR", key=f"top5_{row.Игрок}",
+                         use_container_width=False):
+                st.session_state.selected_player_profile = row.Игрок
+                st.session_state.current_tab = "👤 Профили и Админка"
+                st.rerun()
 
-        # Находим строки, где упоминается нужная дисциплина
-        discipline_logs = [log for log in history if isinstance(log, str) and f"**{stat_discipline}**" in log]
+        st.write("")
+        # Кнопка перехода к полному списку
+        st.button("Посмотреть рейтинг остальных участников ➡️",
+                  on_click=lambda: st.session_state.update({"view_state": "full"}))
 
-        if discipline_logs:
-            st.metric(label="Всего игр сыграно", value=len(discipline_logs))
+    # СОСТОЯНИЕ 2: ОТОБРАЖЕНИЕ РЕЙТИНГА ОСТАЛЬНЫХ УЧАСТНИКОВ (Точно такой же компактный вид)
+    elif st.session_state.view_state == "full":
+        st.subheader("📊 Рейтинг всех участников (по среднему рейтингу)")
+        st.caption("💡 Нажмите на имя игрока, чтобы перейти в его профиль")
 
-            for i, log in enumerate(reversed(discipline_logs), 1):
-                # Находим исход встречи (все, что идет после стрелочки ->)
-                outcome_match = re.search(r"->\s*(.*)$", log)
-                title_outcome = outcome_match.group(1) if outcome_match else "Матч завершен"
+        # Сортируем абсолютно всех 15 игроков по среднему MMR
+        full_sorted_df = df_display.sort_values(by="Средний MMR", ascending=False)
+        full_sorted_df = full_sorted_df[["Игрок", "Средний MMR"]]
 
+        st.markdown("**⚡ Место | Игрок | Средний MMR**")
+        for idx, row in enumerate(full_sorted_df.itertuples(), 1):
+            if st.button(f"🏅 {idx} |  {row.Игрок}  |  {row._2} MMR", key=f"full_{row.Игрок}",
+                         use_container_width=False):
+                st.session_state.selected_player_profile = row.Игрок
+                st.session_state.current_tab = "👤 Профили и Админка"
+                st.rerun()
 
-                with st.expander(f"Матч №{i} — {title_outcome}"):
-                    # Если спорт командный, вытаскиваем списки игроков внутри квадратных скобок []
-                    if DISCIPLINES[stat_discipline]:
-                        teams = re.findall(r"\[([^\]]+)\]", log)
-                        if len(teams) >= 2:
-                            col1, col2 = st.columns(2)
-                            with col1:
-                                st.success("🟢 Состав Команды А:")
-                                for player in teams[0].split(","):
-                                    st.write(f"• {player.replace("'", "").strip()}")
-                            with col2:
-                                st.error("🔵 Состав Команды Б:")
-                                for player in teams[1].split(","):
-                                    st.write(f"• {player.replace("'", "").strip()}")
+        st.write("")
+        st.button("⬅️ Свернуть в ТОП-5", on_click=lambda: st.session_state.update({"view_state": "top_5"}))
+
+        # --- БЛОК ИСТОРИИ И ФИЛЬТРОВ (Остается внизу полной страницы) ---
+        if history:
+            st.divider()
+            st.subheader("📜 Последние события")
+            for log in reversed(history[-10:]):
+                st.write(log)
+
+            st.divider()
+            st.subheader("🔍 Детальная статистика по дисциплинам")
+
+            stat_discipline = st.selectbox(
+                "Выберите дисциплину для просмотра сыгранных матчей и составов:",
+                list(DISCIPLINES.keys()),
+                key="stat_disp_select"
+            )
+
+            # Находим строки, где упоминается нужная дисциплина
+            discipline_logs = [log for log in history if isinstance(log, str) and f"**{stat_discipline}**" in log]
+
+            if discipline_logs:
+                st.metric(label="Всего игр сыграно", value=len(discipline_logs))
+
+                for i, log in enumerate(reversed(discipline_logs), 1):
+                    outcome_match = re.search(r"->\s*(.*)$", log)
+                    title_outcome = outcome_match.group(1) if outcome_match else "Матч завершен"
+
+                    with st.expander(f"Матч №{i} — {title_outcome}"):
+                        if DISCIPLINES[stat_discipline]:
+                            teams = re.findall(r"\[([^\]]+)\]", log)
+                            if len(teams) >= 2:
+                                col1, col2 = st.columns(2)
+                                with col1:
+                                    st.success("🟢 Состав Команды А:")
+                                    for player in teams.split(","):
+                                        st.write(f"• {player.replace('\'', '').strip()}")
+                                with col2:
+                                    st.error("🔵 Состав Команды Б:")
+                                    for player in teams.split(","):
+                                        st.write(f"• {player.replace('\'', '').strip()}")
+                            else:
+                                st.info(log)
                         else:
-                            st.info(log)
-                    else:
-                        # Если спорт одиночный, парсим конструкцию "Игрок А (MMR) vs Игрок Б"
-                        players_match = re.search(r":\s*([^(\n]+)\s*\([^)]+\)\s*vs\s*([^(\n]+)", log)
-                        if players_match:
-                            col1, col2 = st.columns(2)
-                            with col1:
-                                st.success("👤 Игрок А:")
-                                st.write(f"• {players_match.group(1).strip()}")
-                            with col2:
-                                st.error("👤 Игрок Б:")
-                                st.write(f"• {players_match.group(2).strip()}")
-                        else:
-                            st.info(log)
-        else:
-            st.info(f"По дисциплине '{stat_discipline}' матчей пока не зарегистрировано.")
+                            players_match = re.search(r":\s*([^(\n]+)\s*\([^)]+\)\s*vs\s*([^(\n]+)", log)
+                            if players_match:
+                                col1, col2 = st.columns(2)
+                                with col1:
+                                    st.success("👤 Игрок А:")
+                                    st.write(f"• {players_match.group(1).strip()}")
+                                with col2:
+                                    st.error("👤 Игрок Б:")
+                                    st.write(f"• {players_match.group(2).strip()}")
+                            else:
+                                st.info(log)
+            else:
+                st.info(f"По дисциплине '{stat_discipline}' матчей пока не зарегистрировано.")
+
+# --- ПУСТЫЕ ЗАГЛУШКИ ДЛЯ ОСТАЛЬНЫХ ВКЛАДОК (ЧТОБЫ ВАШ КОД РАБОТАЛ БЕЗ ОШИБОК) ---
+with tab_matches:
+    st.info("Здесь будет логика внесения матчей (используйте вашу прошлую реализацию формы).")
+
+with tab_profiles:
+    st.info("Здесь будет логика управления профилями игроков.")
 
 # --- ВКЛАДКА 2: ВНЕСЕНИЕ МАТЧЕЙ ---
 with tab_matches:
@@ -156,7 +215,6 @@ with tab_matches:
 
                 for p in team_a_players: ratings[p][discipline_selected] += diff_a
                 for p in team_b_players: ratings[p][discipline_selected] += diff_b
-
 
                 history.append(
                     f"⚽️ **{discipline_selected}**: Команда А {team_a_players} ({diff_a:+.0f}) vs Команда Б {team_b_players} ({diff_b:+.0f}) -> {outcome_selected}")
