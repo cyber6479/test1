@@ -86,25 +86,63 @@ df_display = df_display.reset_index().rename(columns={"index": "Игрок"})
 
 # --- ВКЛАДКА 1: ОБЩАЯ ТАБЛИЦА ЛИДЕРОВ И СТАТИСТИКА МАТЧЕЙ ---
 with tab_leaderboard:
+    # Стили для таблицы: фиксированная ширина колонок, обрамление и левое выравнивание для 1 и 2 столбцов
+    table_css = """
+    <style>
+    .custom-table {
+        border-collapse: collapse;
+        margin: 10px 0;
+        font-family: sans-serif;
+    }
+    .custom-table th, .custom-table td {
+        border: 1px solid #999999;
+        padding: 8px 12px;
+        word-wrap: break-word;
+    }
+    /* 1 КОЛОНКА (Позиция): ширина 120px, выравнивание по левому краю */
+    .custom-table th:nth-child(1), .custom-table td:nth-child(1) {
+        width: 120px;
+        max-width: 120px;
+        text-align: left;
+        padding-left: 15px;
+    }
+    /* 2 КОЛОНКА (Игрок): ширина 250px, выравнивание по левому краю с таким же отступом */
+    .custom-table th:nth-child(2), .custom-table td:nth-child(2) {
+        width: 250px;
+        max-width: 250px;
+        text-align: left;
+        padding-left: 15px;
+    }
+    /* 3 КОЛОНКА (Средний ММР): ширина 120px, строго по центру */
+    .custom-table th:nth-child(3), .custom-table td:nth-child(3) {
+        width: 120px;
+        max-width: 120px;
+        text-align: center;
+    }
+    .custom-table th {
+        background-color: rgba(150, 150, 150, 0.1);
+        font-weight: bold;
+    }
+    .custom-table a {
+        text-decoration: none;
+        font-weight: bold;
+        color: #1E90FF;
+    }
+    </style>
+    """
+    st.markdown(table_css, unsafe_allow_html=True)
+
     # СОСТОЯНИЕ 1: ОТОБРАЖЕНИЕ ТОП-5 ИГРОКОВ
     if st.session_state.view_state == "top_5":
         st.subheader("⭐ ТОП-5 игроков")
 
-        # Сортируем и берем строго первые 5 строк
         top_5_df = df_display.sort_values(by="Средний MMR", ascending=False).head(5)
         top_5_df = top_5_df[["Игрок", "Средний MMR"]]
 
-        # Шапка таблицы (названия колонок)
-        col_header_1, col_header_2, col_header_3 = st.columns([2, 3, 2])
-        with col_header_1:
-            st.markdown("**Позиция в рейтинге**")
-        with col_header_2:
-            st.markdown("**Игрок**")
-        with col_header_3:
-            st.markdown("**Средний ММР**")
-        st.divider()  # Тонкая линия-разделитель под шапкой
+        # Собираем HTML таблицу для ТОП-5
+        html_code = "<table class='custom-table'>"
+        html_code += "<tr><th>Позиция в рейтинге</th><th>Игрок</th><th>Средний ММР</th></tr>"
 
-        # Выводим строки через колонки
         for idx, row in enumerate(top_5_df.itertuples(), 1):
             if idx == 1:
                 medal = "🥇"
@@ -115,24 +153,16 @@ with tab_leaderboard:
             else:
                 medal = ""
 
-            # Создаем три параллельные колонки для текущей строки
-            col_pos, col_name, col_mmr = st.columns([2, 3, 2])
+            html_code += f"<tr>"
+            html_code += f"<td>{idx} место {medal}</td>"
+            html_code += f"<td><a href='/?profile_click={row.Игрок}' target='_self'>{row.Игрок}</a></td>"
+            html_code += f"<td>{row._2} MMR</td>"
+            html_code += f"</tr>"
 
-            with col_pos:
-                st.write(f"{idx} место {medal}")
-
-            with col_name:
-                # Только имя является кликабельной HTML-ссылкой
-                st.markdown(
-                    f"<a href='/?profile_click={row.Игрок}' target='_self' style='text-decoration:none; font-weight:bold; color:#1E90FF;'>{row.Игрок}</a>",
-                    unsafe_allow_html=True
-                )
-
-            with col_mmr:
-                st.write(f"{row._2} MMR")
+        html_code += "</table>"
+        st.markdown(html_code, unsafe_allow_html=True)
 
         st.write("")
-        # Кнопка перехода к полному списку
         st.button("Показать еще ➡️", on_click=lambda: st.session_state.update({"view_state": "full"}))
 
     # СОСТОЯНИЕ 2: ОТОБРАЖЕНИЕ РЕЙТИНГА ВСЕХ УЧАСТНИКОВ
@@ -140,21 +170,13 @@ with tab_leaderboard:
         st.subheader("📊 Рейтинг всех участников (по среднему рейтингу)")
         st.caption("💡 Нажмите на имя игрока, чтобы перейти в его профиль")
 
-        # Сортируем абсолютно всех 15 игроков по среднему MMR
         full_sorted_df = df_display.sort_values(by="Средний MMR", ascending=False)
         full_sorted_df = full_sorted_df[["Игрок", "Средний MMR"]]
 
-        # Шапка таблицы для полной страницы
-        col_header_1, col_header_2, col_header_3 = st.columns([2, 3, 2])
-        with col_header_1:
-            st.markdown("**Позиция в рейтинге**")
-        with col_header_2:
-            st.markdown("**Игрок**")
-        with col_header_3:
-            st.markdown("**Средний ММР**")
-        st.divider()
+        # Собираем HTML таблицу для всех участников
+        html_code = "<table class='custom-table'>"
+        html_code += "<tr><th>Позиция в рейтинге</th><th>Игрок</th><th>Средний ММР</th></tr>"
 
-        # Выводим строки для всего списка
         for idx, row in enumerate(full_sorted_df.itertuples(), 1):
             if idx == 1:
                 medal = "🥇"
@@ -165,24 +187,19 @@ with tab_leaderboard:
             else:
                 medal = ""
 
-            col_pos, col_name, col_mmr = st.columns([2, 3, 2])
+            html_code += f"<tr>"
+            html_code += f"<td>{idx} место {medal}</td>"
+            html_code += f"<td><a href='/?profile_click={row.Игрок}' target='_self'>{row.Игрок}</a></td>"
+            html_code += f"<td>{row._2} MMR</td>"
+            html_code += f"</tr>"
 
-            with col_pos:
-                st.write(f"{idx} место {medal}")
-
-            with col_name:
-                st.markdown(
-                    f"<a href='/?profile_click={row.Игрок}' target='_self' style='text-decoration:none; font-weight:bold; color:#1E90FF;'>{row.Игрок}</a>",
-                    unsafe_allow_html=True
-                )
-
-            with col_mmr:
-                st.write(f"{row._2} MMR")
+        html_code += "</table>"
+        st.markdown(html_code, unsafe_allow_html=True)
 
         st.write("")
         st.button("⬅️ Свернуть в ТОП-5", on_click=lambda: st.session_state.update({"view_state": "top_5"}))
 
-        # --- БЛОК ИСТОРИИ И ФИЛЬТРОВ (Остается внизу полной страницы) ---
+        # --- БЛОК ИСТОРИИ И ФИЛЬТРОВ (Остается без изменений под таблицей) ---
         if history:
             st.divider()
             st.subheader("📜 Последние события")
@@ -211,15 +228,16 @@ with tab_leaderboard:
                     with st.expander(f"Матч №{i} — {title_outcome}"):
                         if DISCIPLINES[stat_discipline]:
                             teams = re.findall(r"\[([^\]]+)\]", log)
+                            # ТОЧНОЕ ИСПРАВЛЕНИЕ: берем первый [0] и второй [1] элементы из списка найденных совпадений
                             if len(teams) >= 2:
                                 col1, col2 = st.columns(2)
                                 with col1:
                                     st.success("🟢 Состав Команды А:")
-                                    for player in teams.split(","):
+                                    for player in teams[0].split(","):
                                         st.write(f"• {player.replace('\'', '').strip()}")
                                 with col2:
                                     st.error("🔵 Состав Команды Б:")
-                                    for player in teams.split(","):
+                                    for player in teams[1].split(","):
                                         st.write(f"• {player.replace('\'', '').strip()}")
                             else:
                                 st.info(log)
@@ -237,6 +255,7 @@ with tab_leaderboard:
                                 st.info(log)
             else:
                 st.info(f"По дисциплине '{stat_discipline}' матчей пока не зарегистрировано.")
+
 
 # --- ПУСТЫЕ ЗАГЛУШКИ ДЛЯ ОСТАЛЬНЫХ ВКЛАДОК (ЧТОБЫ ВАШ КОД РАБОТАЛ БЕЗ ОШИБОК) ---
 with tab_matches:
